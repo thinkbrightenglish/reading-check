@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Think Bright Free Reading Check</title>
+<style>
+  :root { --ink:#1f2933; --soft:#5f6b76; --accent:#2f6f8f; --accent2:#e8f1f5; --bg:#fffdf8; --line:#dfe3e6; --red:#c0392b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:"Century Gothic","Questrial","Avenir",Arial,sans-serif; font-size:17px; line-height:1.5; }
+  .wrap { max-width:620px; margin:0 auto; padding:18px 18px 60px; }
+  h1 { font-size:24px; margin:8px 0 4px; }
+  h2 { font-size:20px; margin:4px 0 12px; }
+  .brand { font-size:13px; letter-spacing:.08em; text-transform:uppercase; color:var(--accent); font-weight:bold; }
+  .test { background:#fff3cd; border:1px solid #e0c36a; padding:8px 10px; border-radius:8px; font-size:14px; margin-bottom:12px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:16px; margin:14px 0; }
+  .q { font-weight:bold; margin-bottom:8px; }
+  .opts label { display:block; padding:10px 12px; border:1px solid var(--line); border-radius:10px; margin:6px 0; cursor:pointer; }
+  .opts input { margin-right:8px; transform:scale(1.2); }
+  .opts label.on { border-color:var(--accent); background:var(--accent2); }
+  select, input[type=text], input[type=tel], input[type=email], textarea { width:100%; font:inherit; padding:10px; border:1px solid var(--line); border-radius:10px; background:#fff; }
+  textarea { min-height:80px; }
+  .row2 { display:flex; gap:10px; } .row2 > div { flex:1; }
+  .btn { display:block; width:100%; font:inherit; font-weight:bold; padding:14px; border:0; border-radius:12px; background:var(--accent); color:#fff; margin-top:16px; }
+  .btn:disabled { opacity:.45; }
+  .btn.ghost { background:#fff; color:var(--accent); border:1px solid var(--accent); }
+  .story { font-family:Georgia,"Times New Roman",serif; font-size:20px; line-height:1.75; background:#fff; border:1px solid var(--line); border-radius:14px; padding:18px; }
+  .story p { margin:0 0 12px; }
+  .story h3 { font-family:inherit; margin:0 0 12px; font-size:22px; }
+  .rec { text-align:center; margin:16px -18px 0; position:sticky; bottom:0; background:var(--bg); box-shadow:0 -4px 10px rgba(0,0,0,.06); padding:10px 18px 12px; border-top:1px solid var(--line); z-index:5; }
+  .rec audio { margin-top:6px; height:40px; }
+  .recbtn { width:72px; height:72px; border-radius:50%; border:6px solid #f3d1cd; background:var(--red); color:#fff; font:inherit; font-weight:bold; font-size:14px; }
+  .recbtn.on { animation:pulse 1.2s infinite; }
+  @keyframes pulse { 50% { box-shadow:0 0 0 12px rgba(192,57,43,.15); } }
+  .timer { font-size:15px; color:var(--soft); margin-top:6px; }
+  audio { width:100%; margin-top:10px; }
+  .note { font-size:14px; color:var(--soft); }
+  .err { color:var(--red); font-size:15px; margin-top:8px; }
+  .tick label { display:flex; gap:10px; align-items:flex-start; margin:10px 0; }
+  .tick input[type=checkbox] { transform:scale(1.3); margin-top:4px; flex:none; }
+  details { margin:10px 0; } summary { color:var(--accent); cursor:pointer; }
+  .hide { display:none; }
+  .foot { font-size:13px; color:var(--soft); text-align:center; margin-top:30px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">Think Bright English</div>
+  <div class="test hide" id="testbar">TEST MODE - this check is saved in the Test Checks folder.</div>
+  <div id="app"></div>
+  <div class="foot">Need help? WhatsApp us at +65 8975 1518</div>
+</div>
+
+<script>
+// Back office = Apps Script web app (saves to the private Drive folder + sheet, emails the owner).
+var API_URL = 'https://script.google.com/macros/s/AKfycbxA_B7NbiDnI-rAiBuajhpGknWJuqSTdGBbKnWgLiDMQjOn5WeF0hM6lbYhIX1AkPRirw/exec';
+var API_TOKEN = 'tbe-569310f4d77b15c6';
+var IS_TEST = /[?&]test=1/.test(location.search);
+var WHATSAPP = '+65 8975 1518';
+var PRIVACY_URL = '';   // T34 privacy page - fill in before families use the check
+if (IS_TEST) document.getElementById('testbar').classList.remove('hide');
+
+// Calls the back office. text/plain keeps it a simple request (no CORS preflight).
+function api(action, body, ok, bad){
+  body.action = action; body.token = API_TOKEN;
+  fetch(API_URL, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+    .then(function(r){ return r.json(); })
+    .then(function(r){ if (r.ok) ok(r.data); else bad({ message: r.error }); })
+    .catch(function(){ bad({ message: 'No connection to Think Bright.' }); });
+}
+
+// Keep answers if the page is reloaded by accident (recordings must be made again).
+function saveState(){ try { var c = JSON.parse(JSON.stringify(S, function(k, v){ return (k==='audio1'||k==='audio2') ? undefined : v; })); sessionStorage.setItem('tbeRC', JSON.stringify(c)); } catch(e){} }
+function loadState(){ try { var s = JSON.parse(sessionStorage.getItem('tbeRC')||'null'); if (s) { S = s; S.audio1 = null; S.audio2 = null; return true; } } catch(e){} return false; }
+window.addEventListener('beforeunload', function(e){ if (S.story1 && !S.sent) { e.preventDefault(); e.returnValue = ''; } });
+
+var S = {sent:false, intake:{}, story1:null, story2:null, ans1:{mc:[],written:[]}, ans2:{mc:[],written:[]}, audio1:null, audio2:null };
+var app = document.getElementById('app');
+
+function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+function goTop(){ window.scrollTo(0,0); }
+function radios(name, opts, val){
+  return '<div class="opts">' + opts.map(function(o){
+    var on = val===o ? ' class="on"' : '';
+    return '<label'+on+'><input type="radio" name="'+name+'" value="'+esc(o)+'"'+(val===o?' checked':'')+'>'+esc(o)+'</label>';
+  }).join('') + '</div>';
+}
+function picked(name){ var r=document.querySelector('input[name="'+name+'"]:checked'); return r ? r.value : ''; }
+document.addEventListener('change', function(e){
+  if (e.target.type==='radio') {
+    document.querySelectorAll('input[name="'+e.target.name+'"]').forEach(function(r){ r.parentNode.classList.toggle('on', r.checked); });
+  }
+});
+
+// ---------- 1 WELCOME (T25 INTRO - draft wording) ----------
+function welcome(){
+  app.innerHTML =
+    '<h1>Free Reading Check</h1>' +
+    '<div class="card">This check is for children who can already read on their own. ' +
+    'First, a few quick questions about your child\'s reading - there are no right or wrong answers, just tell us what you usually see at home. ' +
+    'Then your child reads a short story aloud and answers some questions.</div>' +
+    '<div class="card note">Please use a quiet place. Your phone will ask to use the microphone - please tap Allow. Only sound is recorded, no camera.</div>' +
+    '<button class="btn" onclick="intake()">Start the reading check</button>';
+  goTop();
+}
+
+// ---------- 2 INTAKE v.2 (Q8 = B) ----------
+var OFTEN = ['often','sometimes','rarely'];
+function intake(){
+  var I = S.intake, ages=[6,7,8,9,10,11,12], years=['K2','P1','P2','P3','P4','P5','P6','Other'];
+  app.innerHTML = '<h2>About your child</h2>' +
+    '<div class="card"><div class="q">1. Your child\'s age and school year</div><div class="row2">' +
+      '<div><select id="age"><option value="">Age</option>'+ages.map(function(a){return '<option'+(I.age==a?' selected':'')+'>'+a+'</option>';}).join('')+'</select></div>' +
+      '<div><select id="year"><option value="">School year</option>'+years.map(function(y){return '<option'+(I.year==y?' selected':'')+'>'+y+'</option>';}).join('')+'</select></div>' +
+    '</div></div>' +
+    q('2. Compared with classmates, your child reads:', 'q2', ['more slowly','about the same','faster','not sure']) +
+    q('3. Can your child retell a story in their own words?', 'q3', OFTEN) +
+    q('4. Does your child meet words they don\'t know?', 'q4', OFTEN) +
+    q('5. School English feels:', 'q5', ['hard','about right','easy']) +
+    q('6. Does your child read for fun?', 'q6', ['yes','sometimes','not yet']) +
+    q('7. Can your child write their ideas in a few sentences alone?', 'q7', OFTEN) +
+    q('8a. Can your child explain their ideas clearly when talking?', 'q8a', OFTEN) +
+    q('8b. Does your child speak in full, correct English sentences?', 'q8b', OFTEN) +
+    '<div class="card"><div class="q">9. Anything else our teacher should know? (optional)</div><textarea id="q9">'+esc(I.q9||'')+'</textarea></div>' +
+    '<div id="err" class="err"></div><button class="btn" id="go" onclick="saveIntake()">Next</button>';
+  function q(t, name, opts){ return '<div class="card"><div class="q">'+esc(t)+'</div>'+radios(name, opts, I[name])+'</div>'; }
+  goTop();
+}
+function saveIntake(){
+  var I = S.intake;
+  I.age = document.getElementById('age').value; I.year = document.getElementById('year').value;
+  ['q2','q3','q4','q5','q6','q7','q8a','q8b'].forEach(function(k){ I[k] = picked(k); });
+  I.q9 = document.getElementById('q9').value;
+  var missing = !I.age || !I.year || ['q2','q3','q4','q5','q6','q7','q8a','q8b'].some(function(k){ return !I[k]; });
+  if (missing) { document.getElementById('err').textContent = 'Please answer questions 1 to 8.'; return; }
+  busy('go', 'Loading the story...');
+  api('first', { intake: I }, function(r){ S.story1 = r.story; saveState(); storyScreen(1); }, fail('go','Next'));
+}
+
+// ---------- 3 STORY + RECORDING ----------
+var rec = null, chunks = [], timerId = null, secs = 0, MAX_SECS = 300;
+// In-page recorder (works because this page is NOT inside Apps Script). If the microphone fails,
+// the parent can still choose a recording made with the phone's recorder.
+var USE_PAGE_MIC = true, MAX_MB = 25;
+function storyScreen(n){
+  var st = n===1 ? S.story1 : S.story2;
+  var audio = n===1 ? S.audio1 : S.audio2;
+  var how = USE_PAGE_MIC
+    ? 'Tap the red button to start recording and tap it again to stop. You can listen and record again.'
+    : 'Tap the red Record button. Your phone\'s voice recorder opens: start it, let your child read, stop it, then tap Done or the tick to come back here. You can listen and record again.';
+  var btn = USE_PAGE_MIC
+    ? '<button class="recbtn" id="rb" onclick="toggleRec('+n+')">'+(audio?'Again':'Record')+'</button>' +
+      '<div class="note hide" id="alt" style="margin-top:10px"><label style="color:var(--accent);text-decoration:underline;cursor:pointer">Or choose a recording made with your phone\'s voice recorder' +
+      '<input type="file" accept="audio/*" style="display:none" onchange="gotFile('+n+', this)"></label></div>'
+    : '<label class="recbtn" id="rb" style="display:inline-flex;align-items:center;justify-content:center;cursor:pointer">'+(audio?'Again':'Record')+
+      '<input type="file" accept="audio/*" capture style="display:none" onchange="gotFile('+n+', this)"></label>' +
+      '<div class="note" style="margin-top:10px"><label style="color:var(--accent);text-decoration:underline;cursor:pointer">Or choose a recording you already made' +
+      '<input type="file" accept="audio/*" style="display:none" onchange="gotFile('+n+', this)"></label></div>';
+  app.innerHTML = '<h2>'+(n===1?'Story 1':'Story 2')+': read aloud</h2>' +
+    '<div class="card note">Ask your child to read the whole story aloud on their own. It\'s fine to make mistakes. ' + how + '</div>' +
+    storyHtml(st) +
+    '<div class="rec">' + btn +
+    '<div class="timer" id="tm">'+(audio?'Recorded. You can listen below or record again.':'Not recorded yet')+'</div>' +
+    '<div id="play">'+(audio?'<audio controls src="'+audio.url+'"></audio>':'')+'</div></div>' +
+    '<div id="err" class="err"></div>' +
+    '<button class="btn" id="go" '+(audio?'':'disabled')+' onclick="questions('+n+')">Next: questions</button>';
+  goTop();
+}
+function gotFile(n, input){
+  var f = input.files && input.files[0];
+  var err = document.getElementById('err');
+  if (!f) return;
+  if (f.type && f.type.indexOf('audio') !== 0 && !/\.(m4a|mp3|aac|amr|3gp|ogg|opus|wav|webm)$/i.test(f.name)) { err.textContent = 'Please choose a sound recording.'; return; }
+  if (f.size > MAX_MB*1024*1024) { err.textContent = 'This recording is too big. Please record only the story.'; return; }
+  if (f.size < 5000) { err.textContent = 'That recording is very short. Please record the whole story.'; return; }
+  var ext = (f.name.match(/\.([a-z0-9]+)$/i) || [,''])[1].toLowerCase();
+  var a = { blob:f, mime:f.type || 'audio/mp4', ext:ext, url:URL.createObjectURL(f) };
+  if (n===1) S.audio1 = a; else S.audio2 = a;
+  err.textContent = '';
+  document.getElementById('tm').textContent = 'Recorded. Listen below, or record again.';
+  document.getElementById('play').innerHTML = '<audio controls src="'+a.url+'"></audio>';
+  document.getElementById('go').disabled = false;
+  var rb = document.getElementById('rb'); if (rb && rb.firstChild) rb.firstChild.nodeValue = 'Again';
+}
+function storyHtml(st){
+  return '<div class="story"><h3>'+esc(st.title)+'</h3>' + st.text.split('\n').map(function(p){ return '<p>'+esc(p)+'</p>'; }).join('') + '</div>';
+}
+function toggleRec(n){
+  if (rec && rec.state === 'recording') { rec.stop(); return; }
+  if (!navigator.mediaDevices || !window.MediaRecorder) { micFail(); return; }
+  navigator.mediaDevices.getUserMedia({ audio:true, video:false }).then(function(stream){
+    var types = ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg'];
+    var type = types.filter(function(t){ return MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t); })[0];
+    rec = type ? new MediaRecorder(stream, { mimeType:type }) : new MediaRecorder(stream);
+    chunks = [];
+    rec.ondataavailable = function(e){ if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = function(){
+      stream.getTracks().forEach(function(t){ t.stop(); });
+      clearInterval(timerId);
+      var blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+      var a = { blob:blob, mime:blob.type, url:URL.createObjectURL(blob) };
+      if (n===1) S.audio1 = a; else S.audio2 = a;
+      var rb = document.getElementById('rb'); rb.classList.remove('on'); rb.textContent = 'Again';
+      document.getElementById('tm').textContent = 'Recorded ('+secs+' sec). Listen below, or record again.';
+      document.getElementById('play').innerHTML = '<audio controls src="'+a.url+'"></audio>';
+      document.getElementById('go').disabled = secs < 3;
+      if (secs < 3) document.getElementById('err').textContent = 'That was very short. Please record the whole story.';
+      else document.getElementById('err').textContent = '';
+    };
+    rec.start(1000);
+    secs = 0;
+    var rb = document.getElementById('rb'); rb.classList.add('on'); rb.textContent = 'Stop';
+    document.getElementById('play').innerHTML = '';
+    document.getElementById('go').disabled = true;
+    timerId = setInterval(function(){ secs++; document.getElementById('tm').textContent = 'Recording... '+secs+' sec';
+      if (secs >= MAX_SECS) rec.stop(); }, 1000);
+  }).catch(function(){ micFail(); });
+}
+function micFail(){
+  document.getElementById('err').innerHTML = 'We could not use the microphone. Please tap Allow when your phone asks, or open the link in Chrome or Safari (not inside WhatsApp or Instagram). ' +
+    'If it still does not work, WhatsApp us at '+esc(WHATSAPP)+'.';
+  var alt = document.getElementById('alt'); if (alt) alt.classList.remove('hide');
+}
+
+// ---------- 4 QUESTIONS ----------
+function questions(n){
+  var st = n===1 ? S.story1 : S.story2, A = n===1 ? S.ans1 : S.ans2, L = ['A','B','C','D'];
+  var html = '<h2>'+(n===1?'Story 1':'Story 2')+': questions</h2>' +
+    '<div class="card note">Now your child answers on their own. They can look back at the story.</div>' +
+    '<details><summary>Show the story again</summary>'+storyHtml(st)+'</details>';
+  st.mc.forEach(function(m, i){
+    html += '<div class="card"><div class="q">'+(i+1)+'. '+esc(m.q)+'</div><div class="opts">' +
+      m.o.map(function(o, j){ var v=L[j], on=A.mc[i]===v;
+        return '<label'+(on?' class="on"':'')+'><input type="radio" name="m'+i+'" value="'+v+'"'+(on?' checked':'')+'>'+v+') '+esc(o)+'</label>'; }).join('') +
+      '</div></div>';
+  });
+  st.written.forEach(function(w, i){
+    html += '<div class="card"><div class="q">'+(st.mc.length+i+1)+'. '+esc(w.q)+'</div><textarea id="w'+i+'" autocapitalize="sentences">'+esc(A.written[i]||'')+'</textarea></div>';
+  });
+  html += '<div id="err" class="err"></div><button class="btn" id="go" onclick="saveAnswers('+n+')">Next</button>' +
+    '<button class="btn ghost" onclick="storyScreen('+n+')">Back to the story</button>';
+  app.innerHTML = html; goTop();
+}
+function saveAnswers(n){
+  var st = n===1 ? S.story1 : S.story2, A = n===1 ? S.ans1 : S.ans2;
+  A.mc = st.mc.map(function(m, i){ return picked('m'+i); });
+  A.written = st.written.map(function(w, i){ return document.getElementById('w'+i).value; });
+  if (A.mc.some(function(x){ return !x; })) { document.getElementById('err').textContent = 'Please choose an answer for each choice question.'; return; }
+  if (n===1) {
+    busy('go', 'Loading...');
+    saveState();
+    api('second', { intake: S.intake, mc: S.ans1.mc }, function(r){
+      S.story2 = r.story; saveState();
+      if (S.story2) storyScreen(2); else finish();
+    }, fail('go','Next'));
+  } else { saveState(); finish(); }
+}
+
+// ---------- 5 CONTACT + CONSENT (T21 v.4 exact) ----------
+function finish(){
+  var more = PRIVACY_URL ? 'More details: <a href="'+esc(PRIVACY_URL)+'" target="_blank">privacy page</a>' : 'More details: [privacy page link]';
+  app.innerHTML = '<h2>Almost done</h2>' +
+    '<div class="card">' +
+      '<div class="q">Your name</div><input type="text" id="pn" autocomplete="name">' +
+      '<div class="q" style="margin-top:12px">Your child\'s first name</div><input type="text" id="cn" placeholder="first name only, please">' +
+      '<div class="q" style="margin-top:12px">Your WhatsApp number</div><input type="tel" id="wa" value="+65 " autocomplete="tel">' +
+      '<div class="note">Our reading teacher will send your child\'s results to this number.</div>' +
+    '</div>' +
+    '<div class="card tick">' +
+      '<div>Your child\'s recording and answers are used only for this reading check. Only our teachers see them, and we delete them after 3 months (sooner if you ask).</div>' +
+      '<label><input type="checkbox" id="t1" onchange="ready()"><span>I am the parent/guardian and I agree.</span></label>' +
+      '<label><input type="checkbox" id="t2" onchange="ready()"><span>Send me free reading plans and tips by WhatsApp or email. (optional)</span></label>' +
+      '<div id="em" class="hide"><div class="note">Your email (optional, only if you\'d like tips by email):</div><input type="email" id="email" autocomplete="email"></div>' +
+      '<div class="note">'+more+'</div>' +
+    '</div>' +
+    '<div id="err" class="err"></div>' +
+    '<button class="btn" id="go" disabled onclick="send()">Send</button>' +
+    '<div class="note" id="tickmsg" style="text-align:center;margin-top:8px">Please tick the box to send the check.</div>';
+  goTop();
+}
+function ready(){
+  var t1 = document.getElementById('t1').checked;
+  document.getElementById('go').disabled = !t1;
+  document.getElementById('tickmsg').style.display = t1 ? 'none' : 'block';
+  document.getElementById('em').classList.toggle('hide', !document.getElementById('t2').checked);
+}
+function b64(blob){
+  return new Promise(function(res, rej){ var r = new FileReader(); r.onload = function(){ res(String(r.result).split(',')[1]); }; r.onerror = rej; r.readAsDataURL(blob); });
+}
+function send(){
+  var pn = document.getElementById('pn').value.trim(), cn = document.getElementById('cn').value.trim(), wa = document.getElementById('wa').value.trim();
+  var err = document.getElementById('err');
+  if (!pn || !cn || wa.replace(/\D/g,'').length < 8) { err.textContent = 'Please fill in your name, your child\'s first name and your WhatsApp number.'; return; }
+  busy('go', 'Sending... please keep this page open');
+  Promise.all([b64(S.audio1.blob), S.story2 && S.audio2 ? b64(S.audio2.blob) : Promise.resolve(null)]).then(function(a){
+    var p = {
+      test: IS_TEST, intake: S.intake, answers1: S.ans1, answers2: S.story2 ? S.ans2 : null,
+      audio1: { b64:a[0], mime:S.audio1.mime, ext:S.audio1.ext||'' }, audio2: a[1] ? { b64:a[1], mime:S.audio2.mime, ext:S.audio2.ext||'' } : null,
+      parentName: pn, childName: cn, whatsapp: wa,
+      tick1: document.getElementById('t1').checked, tick2: document.getElementById('t2').checked,
+      email: document.getElementById('email').value
+    };
+    api('submit', { payload: p }, function(){ S.sent = true; try { sessionStorage.removeItem('tbeRC'); } catch(e){} thanks(); }, fail('go','Try sending again'));
+  }).catch(fail('go','Try sending again'));
+}
+
+// ---------- 6 THANK YOU (SEND v.2) ----------
+function thanks(){
+  app.innerHTML = '<h1>Thank you!</h1><div class="card">A Think Bright reading teacher will listen to your child\'s reading and send you their level, a reading plan and a reading consultation on WhatsApp.</div>';
+  goTop();
+}
+
+// ---------- helpers ----------
+function busy(id, label){ var b = document.getElementById(id); b.disabled = true; b.textContent = label; }
+function fail(id, label){
+  return function(e){
+    var b = document.getElementById(id); if (b) { b.disabled = false; b.textContent = label; }
+    var el = document.getElementById('err'); if (el) el.textContent = (e && e.message ? e.message : 'Something went wrong.') + ' Nothing is lost - please try again.';
+  };
+}
+if (loadState() && S.intake && S.intake.year) intake(); else welcome();
+</script>
+</body>
+</html>
+<!-- ===== END OF FILE (delete anything below this line) ===== -->
